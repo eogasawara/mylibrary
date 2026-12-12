@@ -2,7 +2,7 @@
 
 This repository centralizes rendered examples, utilities, and small applied experiments for data analysis, statistics, time series, bibliographic workflows, package download tracking, and R/Python interoperability.
 
-Each topic lives directly in its own root folder, while the R Markdown source notebooks live under `Rmd/` (rendered with `Rmd/conversor.R`).
+Each topic lives directly in its own root folder, while the source notebooks live under `notebooks/` (rendered with `notebooks/conversor.R`).
 
 ## Topic Index
 

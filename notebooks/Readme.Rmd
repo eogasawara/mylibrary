@@ -1,6 +1,6 @@
 Overview
 
-This index lives under `Rmd/`, but the links below point to the rendered Markdown examples at the repository root. Use the topic sections to navigate the generated material by subject.
+This index lives under `notebooks/`, and the links below point to the rendered Markdown files at the repository root. Use the topic sections to navigate the generated material by subject.
 
 Examples
 

@@ -5,12 +5,12 @@
 # - convert_rmd_md: knits .Rmd to .md and relocates figures to a per-doc folder
 # - convert_rmd_r: extracts a pure .R script from the .Rmd
 #
-# Sources live under 'Rmd/'; rendered outputs go directly into '<repo_root>/<topic>/'.
+# Sources live under 'notebooks/'; rendered outputs go directly into '<repo_root>/<topic>/'.
 # Only Markdown (.md) and pure R (.R) are generated (no Word/.docx).
 ################################################################################
 
 # Resolve paths from the script location so the converter works whether it is
-# launched from the repository root or from inside 'Rmd/'.
+# launched from the repository root or from inside 'notebooks/'.
 get_script_path <- function() {
   args <- commandArgs(trailingOnly = FALSE)
   file_arg <- "--file="
@@ -24,15 +24,15 @@ get_script_path <- function() {
     return(normalizePath(sys.frames()[[1]]$ofile, winslash = "/", mustWork = TRUE))
   }
 
-  normalizePath(file.path(getwd(), "Rmd", "conversor.R"), winslash = "/", mustWork = FALSE)
+  normalizePath(file.path(getwd(), "notebooks", "conversor.R"), winslash = "/", mustWork = FALSE)
 }
 
 script_path <- get_script_path()
 script_dir <- dirname(script_path)
 repo_root <- dirname(script_dir)
-rmd_dir <- script_dir
+notebooks_dir <- script_dir
 output_dir <- repo_root
-log_dir <- file.path(rmd_dir, "logs")
+log_dir <- file.path(notebooks_dir, "logs")
 if (!dir.exists(log_dir)) {
   dir.create(log_dir, recursive = TRUE, showWarnings = FALSE)
 }
@@ -157,18 +157,18 @@ delete_ipynb <- function(input) {
   file.remove(input)
 }
 
-# Normalize the relative path under 'Rmd/' so that every topic subfolder
+# Normalize the relative path under 'notebooks/' so that every topic subfolder
 # renders directly into '<repo_root>/<topic>/'.
 normalize_output_rel <- function(path) {
   rel <- normalizePath(path, winslash = "/", mustWork = FALSE)
-  rmd_root <- paste0(normalizePath(rmd_dir, winslash = "/", mustWork = TRUE), "/")
+  notebooks_root <- paste0(normalizePath(notebooks_dir, winslash = "/", mustWork = TRUE), "/")
   out_root <- paste0(normalizePath(output_dir, winslash = "/", mustWork = FALSE), "/")
 
-  if (startsWith(rel, rmd_root)) {
-    return(sub(rmd_root, "", rel, fixed = TRUE))
+  if (startsWith(rel, notebooks_root)) {
+    return(sub(notebooks_root, "", rel, fixed = TRUE))
   }
 
-  rel <- gsub("^Rmd/", "", rel)
+  rel <- gsub("^notebooks/", "", rel)
   if (startsWith(rel, out_root)) {
     return(sub(out_root, "", rel, fixed = TRUE))
   }
@@ -290,7 +290,7 @@ convert_rmd_r <- function(input) {
 }
 
 # Convert .ipynb -> .Rmd (disabled by default; enable by toggling to TRUE)
-texs <- list.files(path = rmd_dir, pattern = "\\.ipynb$", full.names = TRUE, recursive = TRUE)
+texs <- list.files(path = notebooks_dir, pattern = "\\.ipynb$", full.names = TRUE, recursive = TRUE)
 if (FALSE) {
   for (tex in texs) {
     print(tex)
@@ -306,16 +306,16 @@ if (FALSE) {
   }
 }
 
-# Convert all .Rmd under 'Rmd/' in phases:
+# Convert all .Rmd under 'notebooks/' in phases:
 # 1. generate all Markdown files
 # 2. generate all extracted R scripts
-texs <- list.files(path = rmd_dir, pattern = "\\.Rmd$", full.names = TRUE, recursive = TRUE)
+texs <- list.files(path = notebooks_dir, pattern = "\\.Rmd$", full.names = TRUE, recursive = TRUE)
 
 # Protect manually maintained README.md files from being overwritten
 protected_rmds <- normalizePath(
   c(
-    file.path(rmd_dir, "Readme.Rmd"),
-    file.path(rmd_dir, "references", "Readme.Rmd")
+    file.path(notebooks_dir, "Readme.Rmd"),
+    file.path(notebooks_dir, "references", "Readme.Rmd")
   ),
   winslash = "/",
   mustWork = FALSE
