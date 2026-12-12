@@ -1,0 +1,14 @@
+package,ecosystem,first_month,last_month,downloads,share_pct
+harbinger,R (CRAN),2023-07,2026-12,313811,38.74
+tspredit,R (CRAN),2023-07,2026-12,217868,26.89
+TSPred,R (CRAN),2015-03,2026-12,108817,13.43
+daltoolboxdp,R (CRAN),2024-03,2026-12,36890,4.55
+STMotif,R (CRAN),2018-08,2026-12,33643,4.15
+daltoolbox,R (CRAN),2023-06,2026-12,26838,3.31
+gstsm,R (CRAN),2021-11,2026-12,12954,1.60
+pydaltoolbox,Python (PyPI),2026-11,2026-12,12780,1.58
+pyharbinger,Python (PyPI),2026-11,2026-12,12483,1.54
+heimdall,R (CRAN),2024-05,2026-12,11559,1.43
+pytspredit,Python (PyPI),2026-11,2026-12,10283,1.27
+pydaltoolboxdp,Python (PyPI),2026-11,2026-12,10117,1.25
+dalheimdall,Python (PyPI),2026-12,2026-12,2080,0.26

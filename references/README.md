@@ -1,37 +1,45 @@
-References Utilities and Examples
+# References Utilities and Examples
 
-This folder centralizes utilities and resources to manage BibTeX/LaTeX references and citation styles. The code is organized as a general-purpose library plus self-contained usage examples.
+This folder centralizes utilities, citation styles, and rendered examples to manage BibTeX/LaTeX references.
 
-Structure
-- `ref_utils.R` — Core R utilities for BibTeX, LaTeX include expansion, key mapping, cleaning, and Scholar export.
-- `examples/` — One script per use case, ready to run after editing the input paths.
-- `csl/` — Citation style files (`.csl`) for common styles.
-- `tools/` — Auxiliary tools (e.g., a BibTeX translator script).
+## Structure
 
-Citation Styles
-- `csl/abnt.csl` — ABNT style.
-- `csl/ieee.csl` — IEEE style.
-- `csl/sbc.csl` — SBC (Brazilian Computing Society) style.
+- `ref_utils.R` — Core R utilities for BibTeX cleaning, merging, query string generation, LaTeX include expansion, key mapping, unused-reference pruning, and Google Scholar export.
+  - Remote (pinned to main branch): `source("https://raw.githubusercontent.com/eogasawara/mylibrary/refs/heads/main/references/ref_utils.R")`
+- `csl/` — Citation style files (`.csl`):
+  - `csl/abnt.csl` — ABNT style.
+  - `csl/ieee.csl` — IEEE style.
+  - `csl/sbc.csl` — SBC (Brazilian Computing Society) style.
+- `tools/` — Auxiliary tools (e.g., `tools/bibtex.js` BibTeX translator/utility script).
+- `r/` — Extracted R scripts for each use case.
 
-Tools
-- `tools/bibtex.js` — BibTeX translator/utility script.
+## Capabilities
 
-Use Cases
-- `examples/expand_tex_includes.R` — Expand LaTeX `\input{}`, `\include{}`, `\import{}` and `\subimport{}` recursively and write a fully expanded `.tex` file.
-- `examples/merge_bibs_pairwise.R` — Pairwise merge of all `.bib` files in a directory.
-- `examples/build_query_strings.R` — Build boolean query strings from a `.bib` (prefer DOI or fallback to normalized title).
-- `examples/print_doi_urls.R` — Print `https://doi.org/<doi>` URLs for all entries with DOI in a `.bib`.
-- `examples/map_ref_keys_and_replace_single.R` — Map old→new BibTeX keys and replace them in a single `.tex` file.
-- `examples/map_ref_keys_and_replace_dir.R` — Map old→new BibTeX keys and apply replacements to all `.tex` files in a directory.
-- `examples/check_bib_errors.R` — Run basic BibTeX checks and report issues.
-- `examples/clean_bib_file.R` — Normalize and clean a single `.bib` (field casing, braces, etc.).
-- `examples/clean_bibs_dir.R` — Normalize and clean all `.bib` files under a directory.
-- `examples/union_bibs.R` — Build a union `.bib` by gathering all entries from a source directory.
-- `examples/find_and_remove_unused_refs_single.R` — Detect and remove unused references for a single main `.tex` file.
-- `examples/find_and_remove_unused_refs_dir.R` — Detect and remove unused references across a directory of `.tex` files.
-- `examples/export_scholar_publications.R` — Export publications from Google Scholar to an Excel file.
+- Read, clean, and merge BibTeX files.
+- Build boolean query strings by DOI or title.
+- Map old→new citation keys and substitute them in `.tex` files.
+- Expand LaTeX includes (`\input{}`, `\include{}`, `\import{}`, `\subimport{}`).
+- Detect and remove unused references.
+- Export publications from Google Scholar.
 
-Notes
-- Edit the paths at the top of each example script to match your files.
-- All examples source `ref_utils.R`; make sure the required R packages are installed.
+## Examples
 
+- [Build Query Strings from BibTeX](build_query_strings.md) — Generate boolean search expressions from DOI fields or normalized titles.
+- [Check BibTeX File for Issues](check_bib_errors.md) — Validate entries and report missing fields or common inconsistencies.
+- [Clean a Single BibTeX File](clean_bib_file.md) — Normalize one bibliography file before reuse.
+- [Clean All BibTeX Files in a Directory](clean_bibs_dir.md) — Apply the cleaning workflow to every `.bib` file in a directory tree.
+- [Expand LaTeX Includes](expand_tex_includes.md) — Resolve `\input{}`, `\include{}`, `\import{}`, and related directives into a single expanded file.
+- [Export Google Scholar Publications](export_scholar_publications.md) — Collect an author's publications and export the result to a spreadsheet.
+- [Find and Remove Unused References in a Directory](find_and_remove_unused_refs_dir.md) — Detect unused citation keys across multiple `.tex` files and prune the bibliography.
+- [Find and Remove Unused References in a Single File](find_and_remove_unused_refs_single.md) — Detect unused citation keys for one main LaTeX document and prune the bibliography.
+- [Map and Replace Reference Keys in a Directory](map_ref_keys_and_replace_dir.md) — Update BibTeX keys and propagate the replacements across a directory of LaTeX files.
+- [Map and Replace Reference Keys in a Single File](map_ref_keys_and_replace_single.md) — Update BibTeX keys and rewrite citations in one LaTeX document.
+- [Merge BibTeX Files Pairwise](merge_bibs_pairwise.md) — Reconcile multiple `.bib` files through pairwise merges.
+- [Print DOI URLs](print_doi_urls.md) — Emit `https://doi.org/...` links for entries that contain DOI values.
+- [Union of BibTeX Files](union_bibs.md) — Build a consolidated bibliography from a directory of source files.
+
+## Usage & Reproducibility
+
+- Required R packages include `RefManageR`, `dplyr`, `stringr`, `writexl`, `readxl`, `scholar`, and base R dependencies.
+- Replace placeholder paths in each example (e.g., `path/to/references.bib`) with your local files.
+- The rendered notebooks source `ref_utils.R` from GitHub to avoid local path issues; for offline runs, switch to `source("ref_utils.R")`.

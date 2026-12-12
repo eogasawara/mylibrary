@@ -1,0 +1,13 @@
+# Package Downloads
+
+This folder tracks historical download counts for the Data Analytics Lab (DAL) packages published on **CRAN (R)** and **PyPI (Python)**, based on the official list at <https://eic.cefet-rj.br/~dal>.
+
+## Tracked Packages
+
+- **R (CRAN):** `daltoolbox`, `harbinger`, `tspredit`, `daltoolboxdp`, `heimdall`, `gstsm`, `STMotif`, `TSPred`
+- **Python (PyPI):** `pydaltoolbox`, `pyharbinger`, `pytspredit`, `pydaltoolboxdp`, `dalheimdall`
+
+## Files
+
+- [CRAN and PyPI Package Downloads](../../package-downloads/package-usage.md) — Walkthrough for tracking CRAN downloads over time, daily country distribution in R, and PyPI totals.
+- [Package Downloads CLI Script](../../package-downloads/package_downloads.py) — Zero-dependency Python script that queries `cranlogs.r-pkg.org` and `pypistats.org` and checks progress toward the 1,000,000 downloads milestone.

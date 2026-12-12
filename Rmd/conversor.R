@@ -3,12 +3,10 @@
 # - convert_ipynb_to_rmarkdown: converts .ipynb to .Rmd using rmarkdown
 # - delete_ipynb: removes a .ipynb file
 # - convert_rmd_md: knits .Rmd to .md and relocates figures to a per-doc folder
+# - convert_rmd_r: extracts a pure .R script from the .Rmd
 #
-#
-# Notes:
-# - Adds comments for clarity and light refactor for readability.
-# - Ensures destination figure folder exists before moving figures to avoid
-#   copy/move failures.
+# Sources live under 'Rmd/'; rendered outputs go directly into '<repo_root>/<topic>/'.
+# Only Markdown (.md) and pure R (.R) are generated (no Word/.docx).
 ################################################################################
 
 # Resolve paths from the script location so the converter works whether it is
@@ -26,22 +24,40 @@ get_script_path <- function() {
     return(normalizePath(sys.frames()[[1]]$ofile, winslash = "/", mustWork = TRUE))
   }
 
-  normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+  normalizePath(file.path(getwd(), "Rmd", "conversor.R"), winslash = "/", mustWork = FALSE)
 }
 
 script_path <- get_script_path()
 script_dir <- dirname(script_path)
 repo_root <- dirname(script_dir)
 rmd_dir <- script_dir
-examples_dir <- file.path(repo_root, "examples")
-log_dir <- file.path(examples_dir, "logs")
+output_dir <- repo_root
+log_dir <- file.path(rmd_dir, "logs")
 if (!dir.exists(log_dir)) {
   dir.create(log_dir, recursive = TRUE, showWarnings = FALSE)
 }
-log_file <- file.path(log_dir, sprintf("conversion-%s.log", format(Sys.time(), "%Y%m%d-%H%M%S")))
+run_id <- format(Sys.time(), "%Y%m%d-%H%M%S")
+log_file <- file.path(log_dir, sprintf("conversion-%s.log", run_id))
 
 append_log <- function(...) {
   cat(..., file = log_file, append = TRUE, sep = "")
+}
+
+format_duration <- function(seconds) {
+  sprintf("%.3fs", as.numeric(seconds))
+}
+
+append_conversion_log <- function(result) {
+  append_log(
+    sprintf(
+      "[%s] phase=%s status=%s duration=%s file=%s\n",
+      format(result$finished_at, "%Y-%m-%d %H:%M:%S"),
+      result$phase,
+      if (isTRUE(result$ok)) "ok" else "fail",
+      format_duration(result$elapsed_seconds),
+      result$input
+    )
+  )
 }
 
 format_calls <- function(calls) {
@@ -55,12 +71,13 @@ format_calls <- function(calls) {
   paste(lines, collapse = "\n")
 }
 
-record_condition <- function(phase, input, err) {
+record_condition <- function(phase, input, err, elapsed_seconds = NA_real_) {
   append_log(
     "\n",
     strrep("=", 80), "\n",
     sprintf("[%s] %s\n", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), phase),
     sprintf("file: %s\n", input),
+    sprintf("duration: %s\n", if (is.na(elapsed_seconds)) "n/a" else format_duration(elapsed_seconds)),
     sprintf("message: %s\n", conditionMessage(err)),
     sprintf("call: %s\n", paste(deparse(conditionCall(err)), collapse = " ")),
     "stack:\n",
@@ -75,14 +92,37 @@ run_phase <- function(inputs, phase, converter) {
   for (i in seq_along(inputs)) {
     input <- inputs[[i]]
     print(sprintf("[%s] %s", phase, input))
+    started_at <- Sys.time()
 
     result <- tryCatch({
       converter(input)
-      list(ok = TRUE, input = input, phase = phase, message = NULL)
+      finished_at <- Sys.time()
+      elapsed <- difftime(finished_at, started_at, units = "secs")
+      list(
+        ok = TRUE,
+        input = input,
+        phase = phase,
+        message = NULL,
+        started_at = started_at,
+        finished_at = finished_at,
+        elapsed_seconds = as.numeric(elapsed)
+      )
     }, error = function(err) {
-      record_condition(phase, input, err)
-      list(ok = FALSE, input = input, phase = phase, message = conditionMessage(err))
+      finished_at <- Sys.time()
+      elapsed <- difftime(finished_at, started_at, units = "secs")
+      record_condition(phase, input, err, as.numeric(elapsed))
+      list(
+        ok = FALSE,
+        input = input,
+        phase = phase,
+        message = conditionMessage(err),
+        started_at = started_at,
+        finished_at = finished_at,
+        elapsed_seconds = as.numeric(elapsed)
+      )
     })
+
+    append_conversion_log(result)
 
     results[[i]] <- result
   }
@@ -99,12 +139,13 @@ summarize_phase <- function(results, phase) {
 
 # Convert a Jupyter notebook (.ipynb) to R Markdown (.Rmd)
 convert_ipynb_to_rmarkdown <- function(input) {
-  # Require rmarkdown without attaching; return a clear message if missing
-  if (!require("rmarkdown")) return("Missing necessary package: 'rmarkdown'")
+  if (!requireNamespace("rmarkdown", quietly = TRUE)) {
+    stop("Missing necessary package: 'rmarkdown'")
+  }
 
   # Validate extension
   if (tolower(xfun::file_ext(input)) != "ipynb") {
-    return("Error: Invalid file format")
+    stop("Error: Invalid file format")
   }
 
   # Perform conversion
@@ -116,65 +157,62 @@ delete_ipynb <- function(input) {
   file.remove(input)
 }
 
-# Normalize the relative path under 'Rmd/' so that:
-# - every regular subfolder becomes a subfolder under 'examples/'
-# - the special leading folder 'examples/' is dropped to avoid
-#   creating 'examples/examples/...'
-normalize_examples_rel <- function(path) {
+# Normalize the relative path under 'Rmd/' so that every topic subfolder
+# renders directly into '<repo_root>/<topic>/'.
+normalize_output_rel <- function(path) {
   rel <- normalizePath(path, winslash = "/", mustWork = FALSE)
   rmd_root <- paste0(normalizePath(rmd_dir, winslash = "/", mustWork = TRUE), "/")
-  examples_root <- paste0(normalizePath(examples_dir, winslash = "/", mustWork = FALSE), "/")
+  out_root <- paste0(normalizePath(output_dir, winslash = "/", mustWork = FALSE), "/")
 
   if (startsWith(rel, rmd_root)) {
     return(sub(rmd_root, "", rel, fixed = TRUE))
   }
 
   rel <- gsub("^Rmd/", "", rel)
-  rel <- gsub("^examples/", "", rel)
-  if (startsWith(rel, examples_root)) {
-    return(sub(examples_root, "", rel, fixed = TRUE))
+  if (startsWith(rel, out_root)) {
+    return(sub(out_root, "", rel, fixed = TRUE))
   }
   rel
 }
 
 # Build output paths for a source .Rmd
 build_output_paths <- function(input) {
-  rel_input      <- normalize_examples_rel(input)
+  rel_input      <- normalize_output_rel(input)
   rel_md         <- xfun::with_ext(rel_input, "md")
   rel_dir        <- dirname(rel_md)
   base_filename  <- xfun::sans_ext(basename(rel_md))
-  mdfile         <- file.path(examples_dir, rel_md)
-  base_out_dir   <- if (rel_dir == ".") examples_dir else file.path(examples_dir, rel_dir)
-  docxfile       <- file.path(base_out_dir, "doc", paste0(base_filename, ".docx"))
+  mdfile         <- file.path(output_dir, rel_md)
+  base_out_dir   <- if (rel_dir == ".") output_dir else file.path(output_dir, rel_dir)
   rfile          <- file.path(base_out_dir, "r", paste0(base_filename, ".R"))
   figdir         <- file.path(dirname(mdfile), "fig", base_filename)
 
   list(
     mdfile = mdfile,
-    docxfile = docxfile,
     rfile = rfile,
     figdir = figdir
   )
 }
 
-# Knit an .Rmd to .md under 'examples/' and relocate figures to
-# '<examples-subdir>/fig/<doc-basename>/'.
+# Knit an .Rmd to .md under '<repo_root>/<topic>/' and relocate figures to
+# '<repo_root>/<topic>/fig/<doc-basename>/'.
 convert_rmd_md <- function(input) {
-  # Require needed packages; keep behavior consistent with original
-  if (!require("rmarkdown")) return("Missing necessary package: 'rmarkdown'")
-  if (!require("markdown"))  return("Missing necessary package: 'markdown'")
-  if (!require("knitr"))     return("Missing necessary package: 'knitr'")
+  if (!requireNamespace("knitr", quietly = TRUE)) {
+    stop("Missing necessary package: 'knitr'")
+  }
+  if (!requireNamespace("xfun", quietly = TRUE)) {
+    stop("Missing necessary package: 'xfun'")
+  }
 
   # Validate extension
   if (tolower(xfun::file_ext(input)) != "rmd") {
-    return("Error: Invalid file format")
+    stop("Error: Invalid file format")
   }
 
   paths  <- build_output_paths(input)
   mdfile <- paths$mdfile
   figdir <- paths$figdir
 
-  # Ensure 'examples/' destination directory exists for the .md
+  # Ensure destination directory exists for the .md
   md_dir <- dirname(mdfile)
   if (!dir.exists(md_dir)) {
     dir.create(md_dir, recursive = TRUE, showWarnings = FALSE)
@@ -183,7 +221,7 @@ convert_rmd_md <- function(input) {
   # Clean any previous temporary and destination figure folders
   unlink("figure", recursive = TRUE)   # knitr default temporary figure dir
   unlink(figdir, recursive = TRUE)     # destination for this document's figures
-  
+
   # Ensure destination 'fig' base folder exists before moving
   fig_base <- dirname(figdir) # '<md-dir>/fig'
   if (!dir.exists(fig_base)) {
@@ -191,7 +229,7 @@ convert_rmd_md <- function(input) {
   }
 
   # Knit Rmd -> md (knitr will write figures under './figure' by default)
-  knit(input, mdfile)
+  knitr::knit(input, mdfile)
 
   # Move figures from './figure' to '<md-dir>/fig/<doc-basename>/' if they exist
   if (dir.exists("figure")) {
@@ -219,42 +257,29 @@ convert_rmd_md <- function(input) {
   con_out <- file(mdfile, encoding = "UTF-8")
   on.exit(close(con_out), add = TRUE)
   writeLines(data, con_out)
+
+  err_lines <- grep("^## Error", data, value = TRUE)
+  if (length(err_lines) > 0) {
+    stop("Chunk error(s) in generated Markdown: ", paste(utils::head(err_lines, 3), collapse = " | "))
+  }
 }
 
-# Render an .Rmd to .docx under 'examples/<subdir>/doc/'.
-convert_rmd_docx <- function(input) {
-  if (!require("rmarkdown")) return("Missing necessary package: 'rmarkdown'")
-
-  if (tolower(xfun::file_ext(input)) != "rmd") {
-    return("Error: Invalid file format")
-  }
-
-  paths <- build_output_paths(input)
-  docxfile <- paths$docxfile
-  docx_dir <- dirname(docxfile)
-  if (!dir.exists(docx_dir)) {
-    dir.create(docx_dir, recursive = TRUE, showWarnings = FALSE)
-  }
-
-  rmarkdown::render(
-    input,
-    output_format = "word_document",
-    output_file   = basename(docxfile),
-    output_dir    = dirname(docxfile)
-  )
-}
-
-# Extract a pure .R script under 'examples/<subdir>/r/'.
+# Extract a pure .R script under '<repo_root>/<topic>/r/'.
 convert_rmd_r <- function(input) {
-  if (!require("knitr")) return("Missing necessary package: 'knitr'")
+  if (!requireNamespace("knitr", quietly = TRUE)) {
+    stop("Missing necessary package: 'knitr'")
+  }
+  if (!requireNamespace("xfun", quietly = TRUE)) {
+    stop("Missing necessary package: 'xfun'")
+  }
 
   if (tolower(xfun::file_ext(input)) != "rmd") {
-    return("Error: Invalid file format")
+    stop("Error: Invalid file format")
   }
 
   paths <- build_output_paths(input)
   rfile <- paths$rfile
-  if (basename(rfile) == "README.R") {
+  if (tolower(basename(rfile)) == "readme.r") {
     return(invisible(NULL))
   }
   r_dir <- dirname(rfile)
@@ -264,10 +289,8 @@ convert_rmd_r <- function(input) {
   knitr::purl(input, output = rfile, documentation = 0, quiet = TRUE)
 }
 
-
-
 # Convert .ipynb -> .Rmd (disabled by default; enable by toggling to TRUE)
-texs <- list.files(path = rmd_dir, pattern = ".ipynb$", full.names = TRUE, recursive = TRUE)
+texs <- list.files(path = rmd_dir, pattern = "\\.ipynb$", full.names = TRUE, recursive = TRUE)
 if (FALSE) {
   for (tex in texs) {
     print(tex)
@@ -285,22 +308,33 @@ if (FALSE) {
 
 # Convert all .Rmd under 'Rmd/' in phases:
 # 1. generate all Markdown files
-# 2. generate all Word files
-# 3. generate all extracted R scripts
-texs <- list.files(path = rmd_dir, pattern = ".Rmd$", full.names = TRUE, recursive = TRUE)
+# 2. generate all extracted R scripts
+texs <- list.files(path = rmd_dir, pattern = "\\.Rmd$", full.names = TRUE, recursive = TRUE)
+
+# Protect manually maintained README.md files from being overwritten
+protected_rmds <- normalizePath(
+  c(
+    file.path(rmd_dir, "Readme.Rmd"),
+    file.path(rmd_dir, "references", "Readme.Rmd")
+  ),
+  winslash = "/",
+  mustWork = FALSE
+)
+texs <- texs[!(normalizePath(texs, winslash = "/", mustWork = FALSE) %in% protected_rmds)]
+
 if (TRUE) {
   append_log(sprintf("Conversion run started at %s\n", format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
   append_log(sprintf("Working directory: %s\n", normalizePath(getwd(), winslash = "/")))
 
   md_results <- run_phase(texs, "rmd->md", convert_rmd_md)
-  docx_results <- run_phase(texs, "rmd->docx", convert_rmd_docx)
   r_results <- run_phase(texs, "rmd->r", convert_rmd_r)
 
   md_summary <- summarize_phase(md_results, "rmd->md")
-  docx_summary <- summarize_phase(docx_results, "rmd->docx")
   r_summary <- summarize_phase(r_results, "rmd->r")
 
-  total_fail <- md_summary$fail + docx_summary$fail + r_summary$fail
+  total_fail <- md_summary$fail + r_summary$fail
+  total_duration <- sum(vapply(c(md_results, r_results), function(x) x$elapsed_seconds, numeric(1)))
+  append_log(sprintf("Total measured duration: %s\n", format_duration(total_duration)))
   if (total_fail > 0) {
     cat(sprintf("Conversion finished with failures. Log: %s\n", log_file))
   } else {
@@ -309,5 +343,4 @@ if (TRUE) {
 }
 
 # To-do checks (manual):
-# - Search for '## Error' in outputs
 # - Search for '## Error in install.packages : Updating loaded packages'
