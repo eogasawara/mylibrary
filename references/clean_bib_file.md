@@ -6,7 +6,13 @@ output: html_document
 
 Overview
 
-Normalize and clean one `.bib` file: fix common field issues, trim extra braces, and standardize casing where appropriate.
+Clean one `.bib` file while preserving citation keys, entry order, capitalization, nested braces, and the formatting of retained fields.
+
+`cleanBib()` removes `abstract`, `keywords`, `note`, and `copyright`. When an entry has a nonempty DOI, it also removes `url` and `urldate`. It removes `number` when both `volume` and `number` are nonempty. DOI is preserved by default; use `doi = TRUE` to remove it too.
+
+The cleaner scans field values incrementally. It supports multiline values, escaped delimiters, string concatenation, and a final field without a trailing comma. Quotes inside braced values are ordinary text and do not need to occur in pairs. Keep entry headers, individual fields, and entry-closing delimiters on separate lines; unsupported layouts and incomplete entries raise an error before the original file is rewritten.
+
+The input file is overwritten after successful parsing. Make a backup before cleaning an important bibliography, for example `file.copy(bib_file, paste0(bib_file, ".bak"))`.
 
 Setup
 

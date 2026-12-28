@@ -417,159 +417,217 @@ sanitize_bib_field <- function(lines, field = "title", clean = FALSE) {
 
 # -----------------------------------------------
 # Função: cleanBib
-# Objetivo: limpar um arquivo .bib, padronizando campos textuais e removendo campos desnecessários.
+# Objetivo: limpar um arquivo .bib, preservando os campos mantidos sem reformatá-los.
 # Parâmetros:
 #   bib : caminho do .bib a ser limpo (sobrescrito)
 #   doi : se TRUE, também remove o campo 'doi'
 # Retorno: nenhum (efeito colateral: sobrescreve o .bib)
 # Regras:
-#   - Normaliza {title, booktitle, journal, publisher} removendo chaves internas.
-#   - Remove {abstract, keywords, note, copyright, url} (URL removida para 'article' e 'inproceedings').
+#   - Remove {abstract, keywords, note, copyright}.
+#   - Remove {url, urldate} quando a entrada tem DOI não vazio.
+#   - Remove 'number' quando 'volume' e 'number' são não vazios.
 #   - Se doi==TRUE, remove 'doi'.
+#   - Aceita campos multilinha, concatenação e último campo sem vírgula.
+#   - Preserva chaves, tipos, ordem, comentários e campos não removidos.
+#   - Em caso de entrada incompleta ou formato não suportado, aborta sem gravar.
 # -----------------------------------------------
 cleanBib <- function(bib, doi=FALSE) {
-  bibfile <- bib
-  lines <- readLines(con <- file(bibfile, encoding = "UTF-8"), warn = FALSE)
-  close(con)
-
-  field_is_complete <- function(field_lines) {
-    text <- paste(field_lines, collapse = "\n")
-    rhs <- sub("^[^=]*=\\s*", "", text)
-    rhs <- trimws(rhs)
-
-    braces <- lengths(regmatches(rhs, gregexpr("(?<!\\\\)\\{", rhs, perl = TRUE))) -
-      lengths(regmatches(rhs, gregexpr("(?<!\\\\)\\}", rhs, perl = TRUE)))
-    quotes <- lengths(regmatches(rhs, gregexpr("(?<!\\\\)\"", rhs, perl = TRUE)))
-
-    return(braces <= 0 && quotes %% 2 == 0 && grepl(",\\s*$", rhs))
-  }
-
-  field_value <- function(field_lines) {
-    text <- paste(field_lines, collapse = "\n")
-    rhs <- sub("^[^=]*=\\s*", "", text)
-    rhs <- sub(",\\s*$", "", trimws(rhs))
-    rhs <- trimws(rhs)
-
-    if (grepl("^\\{.*\\}$", rhs))
-      rhs <- sub("^\\{(.*)\\}$", "\\1", rhs)
-    else if (grepl("^\".*\"$", rhs))
-      rhs <- sub("^\"(.*)\"$", "\\1", rhs)
-
-    return(trimws(rhs))
-  }
-
-  removable_fields <- c("abstract", "keywords", "copyright", "note")
-  cleaned <- character()
-  field_buffer <- character()
-  field_name <- NULL
+  lines <- readLines(bib, encoding = "UTF-8", warn = FALSE)
+  keep <- rep(TRUE, length(lines))
   in_entry <- FALSE
-  entry_header <- NULL
   entry_fields <- list()
-  entry_footer <- NULL
+  field_start <- 0L
+  field_name <- NULL
+  state <- NULL
+  entry_count <- 0L
+  special_depth <- 0L
+  special_close <- "}"
+
+  fail <- function(message, line) {
+    stop(sprintf("cleanBib: %s (linha %d). Arquivo nao alterado.", message, line), call. = FALSE)
+  }
+
+  # Examina somente a linha nova. Aspas dentro de {...} são texto; em
+  # valores "...", aspas protegidas por chaves ou escapes não fecham o valor.
+  scan_value <- function(text, state, line_number) {
+    # Trechos de texto comuns não mudam o estado dentro de chaves/aspas.
+    # Tokenizar por linha evita um laço R por caractere de resumos extensos.
+    tokens <- regmatches(text, gregexpr("[\\\\{}\",#%]|[^\\\\{}\",#%]+", text, perl = TRUE))[[1]]
+    for (token in tokens) {
+      if (state$mode %in% c("braced", "quoted") &&
+          !token %in% c("\\", "{", "}", '"', ",", "#", "%")) {
+        state$escaped <- FALSE
+        next
+      }
+      for (char in strsplit(token, "", fixed = TRUE)[[1]]) {
+        if (state$escaped) {
+          state$escaped <- FALSE
+          next
+        }
+        if (state$mode %in% c("braced", "quoted")) {
+          if (char == "\\") {
+            state$escaped <- TRUE
+          } else if (char == "{") {
+            state$depth <- state$depth + 1L
+          } else if (char == "}") {
+            state$depth <- state$depth - 1L
+            if (state$depth < 0L)
+              fail("chave sem abertura em valor entre aspas", line_number)
+            if (state$mode == "braced" && state$depth == 0L)
+              state$mode <- "after"
+          } else if (state$mode == "quoted" && char == '"' && state$depth == 0L) {
+            state$mode <- "after"
+          }
+          next
+        }
+        if (char %in% c(" ", "\t", "\r")) {
+          if (state$mode == "bare") state$mode <- "after"
+          next
+        }
+        if (char == "%") {
+          if (state$mode == "bare") state$mode <- "after"
+          return(state)
+        }
+        if (state$mode == "done")
+          fail("use um campo por linha, com o fechamento da entrada em linha propria", line_number)
+        if (state$mode == "expect") {
+          if (char == "{") {
+            state$mode <- "braced"
+            state$depth <- 1L
+          } else if (char == '"') {
+            state$mode <- "quoted"
+            state$depth <- 0L
+          } else if (char %in% c(",", "#", "}", ")")) {
+            fail("valor de campo ausente", line_number)
+          } else {
+            state$mode <- "bare"
+          }
+        } else if (char == ",") {
+          state$mode <- "done"
+        } else if (char == "#") {
+          state$mode <- "expect"
+        } else if (state$mode == "after") {
+          fail("separador de campo ou concatenacao ausente", line_number)
+        } else if (char %in% c("{", "}", '"', ")")) {
+          fail("delimitador inesperado em valor sem chaves", line_number)
+        }
+      }
+    }
+    # A quebra de linha encerra um escape e separa um valor numerico/macro.
+    state$escaped <- FALSE
+    if (state$mode == "bare") state$mode <- "after"
+    state
+  }
+
+  flush_field <- function(last_line) {
+    entry_fields[[length(entry_fields) + 1L]] <<- list(
+      name = field_name, start = field_start, end = last_line)
+    field_start <<- 0L
+    field_name <<- NULL
+    state <<- NULL
+  }
+
+  field_nonempty <- function(field) {
+    # Apenas DOI/volume/number precisam de valor, nunca os resumos longos.
+    value <- paste(lines[field$start:field$end], collapse = "\n")
+    value <- sub("^[^=]*=\\s*", "", value, perl = TRUE)
+    # Comentários após um último valor vazio não o tornam não vazio.
+    !grepl('^\\s*(\\{\\s*\\}|"\\s*")\\s*,?\\s*(%[^\n]*(\n|$)\\s*)*$',
+           value, perl = TRUE)
+  }
 
   flush_entry <- function() {
-    if (!in_entry)
-      return()
-
-    keep_idx <- rep(TRUE, length(entry_fields))
-    field_names <- vapply(entry_fields, function(x) x$name, character(1))
-    field_values <- vapply(entry_fields, function(x) field_value(x$lines), character(1))
-
-    keep_idx[field_names %in% removable_fields] <- FALSE
-
-    if (doi)
-      keep_idx[field_names == "doi"] <- FALSE
-
-    entry_has_doi <- any(field_names == "doi" & nzchar(field_values))
-    has_volume <- any(field_names == "volume" & nzchar(field_values) & keep_idx)
-    has_number <- any(field_names == "number" & nzchar(field_values) & keep_idx)
-
-    if (entry_has_doi) {
-      keep_idx[field_names == "url"] <- FALSE
-      keep_idx[field_names == "urldate"] <- FALSE
+    names <- vapply(entry_fields, function(field) field$name, character(1))
+    nonempty <- function(name) {
+      any(vapply(entry_fields[names == name], field_nonempty, logical(1)))
     }
-
-    if (has_volume && has_number)
-      keep_idx[field_names == "number"] <- FALSE
-
-    cleaned <<- c(cleaned, entry_header)
-    for (idx in seq_along(entry_fields)) {
-      if (keep_idx[idx])
-        cleaned <<- c(cleaned, entry_fields[[idx]]$lines)
-    }
-    cleaned <<- c(cleaned, entry_footer)
+    remove <- names %in% c("abstract", "keywords", "copyright", "note")
+    if (nonempty("doi")) remove <- remove | names %in% c("url", "urldate")
+    if (nonempty("volume") && nonempty("number")) remove <- remove | names == "number"
+    if (doi) remove <- remove | names == "doi"
+    for (field in entry_fields[remove])
+      keep[field$start:field$end] <<- FALSE
   }
 
-  flush_field <- function() {
-    if (length(field_buffer) == 0)
-      return()
+  for (i in seq_along(lines)) {
+    line <- lines[i]
+    # Directivas BibTeX são preservadas, não tratadas como referências.
+    if (special_depth > 0L || (!in_entry && grepl("^\\s*@(string|preamble|comment)\\b", line, ignore.case = TRUE, perl = TRUE))) {
+      if (special_depth == 0L) {
+        opening <- regexpr("[({]", line)
+        if (opening[1] < 0L) {
+          if (!grepl("^\\s*@comment\\b", line, ignore.case = TRUE, perl = TRUE))
+            fail("diretiva sem delimitador", i)
+          next
+        }
+        line <- substring(line, opening[1])
+        special_close <- if (startsWith(line, "(")) ")" else "}"
+      }
+      escaped <- FALSE
+      for (char in strsplit(line, "", fixed = TRUE)[[1]]) {
+        if (escaped) {
+          escaped <- FALSE
+        } else if (char == "\\") {
+          escaped <- TRUE
+        } else if (char == if (special_close == ")") "(" else "{") {
+          special_depth <- special_depth + 1L
+        } else if (char == special_close) {
+          special_depth <- special_depth - 1L
+        }
+      }
+      if (special_depth < 0L) fail("diretiva com delimitadores invalidos", i)
+      next
+    }
 
-    entry_fields[[length(entry_fields) + 1]] <<- list(
-      name = field_name,
-      lines = field_buffer
-    )
-  }
-
-  for (line in lines) {
     if (!in_entry) {
       if (grepl("^\\s*@", line)) {
+        header <- regexec("^\\s*@[A-Za-z]+\\s*([({])[^,]+,\\s*(%.*)?$", line, perl = TRUE)
+        parts <- regmatches(line, header)[[1]]
+        if (length(parts) == 0L) fail("cabecalho invalido; use campos em linhas separadas", i)
+        entry_close <- if (parts[2] == "(") ")" else "}"
         in_entry <- TRUE
-        entry_header <- line
         entry_fields <- list()
-        entry_footer <- NULL
+        entry_count <- entry_count + 1L
+      }
+      next
+    }
+
+    footer <- grepl(paste0("^\\s*\\", entry_close, "\\s*(%.*)?$"), line, perl = TRUE)
+    if (field_start > 0L) {
+      if (state$mode == "after" && footer) {
+        flush_field(i - 1L) # Último campo pode não ter vírgula.
       } else {
-        cleaned <- c(cleaned, line)
+        state <- scan_value(line, state, i)
+        if (state$mode == "done") flush_field(i)
+        next
       }
-      next
     }
-
-    if (length(field_buffer) > 0) {
-      field_buffer <- c(field_buffer, line)
-      if (field_is_complete(field_buffer)) {
-        flush_field()
-        field_buffer <- character()
-        field_name <- NULL
-      }
-      next
-    }
-
-    if (grepl("^\\s*}\\s*$", line)) {
-      entry_footer <- line
+    if (footer) {
       flush_entry()
       in_entry <- FALSE
-      entry_header <- NULL
-      entry_fields <- list()
-      entry_footer <- NULL
       next
     }
-
-    matches <- regexec("^\\s*([A-Za-z][A-Za-z0-9_-]*)\\s*=", line)
+    if (grepl("^\\s*($|%)", line)) next
+    matches <- regexec("^\\s*([A-Za-z][A-Za-z0-9_-]*)\\s*=", line, perl = TRUE)
     parts <- regmatches(line, matches)[[1]]
-
-    if (length(parts) > 1) {
-      field_name <- tolower(parts[2])
-      field_buffer <- line
-      if (field_is_complete(field_buffer)) {
-        flush_field()
-        field_buffer <- character()
-        field_name <- NULL
-      }
-    } else {
-      entry_fields[[length(entry_fields) + 1]] <- list(
-        name = NA_character_,
-        lines = line
-      )
-    }
+    if (length(parts) == 0L) fail("linha inesperada dentro da entrada", i)
+    field_name <- tolower(parts[2])
+    field_start <- i
+    state <- scan_value(sub("^[^=]*=", "", line),
+                        list(mode = "expect", depth = 0L, escaped = FALSE), i)
+    if (state$mode == "done") flush_field(i)
   }
 
-  if (length(field_buffer) > 0)
-    flush_field()
+  if (in_entry || special_depth != 0L)
+    fail("entrada ou campo incompleto no fim do arquivo", length(lines))
 
-  if (in_entry && !is.null(entry_footer))
-    flush_entry()
-
-  writeLines(cleaned, con <- file(bibfile, encoding = "UTF-8"))
-  close(con)
+  # Só abre o destino para escrita depois de analisar todo o arquivo.
+  output <- tempfile("cleanBib-", tmpdir = dirname(bib))
+  on.exit(unlink(output), add = TRUE)
+  writeLines(enc2utf8(lines[keep]), output, useBytes = TRUE)
+  if (!file.copy(output, bib, overwrite = TRUE))
+    stop("cleanBib: nao foi possivel gravar o arquivo limpo.", call. = FALSE)
+  invisible(list(entries = entry_count, removed_lines = sum(!keep)))
 }
 
 

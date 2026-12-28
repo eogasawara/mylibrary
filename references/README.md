@@ -43,3 +43,15 @@ This folder centralizes utilities, citation styles, and rendered examples to man
 - Required R packages include `RefManageR`, `dplyr`, `stringr`, `writexl`, `readxl`, `scholar`, and base R dependencies.
 - Replace placeholder paths in each example (e.g., `path/to/references.bib`) with your local files.
 - The rendered notebooks source `ref_utils.R` from GitHub to avoid local path issues; for offline runs, switch to `source("ref_utils.R")`.
+
+## BibTeX cleaning
+
+`cleanBib(path, doi = FALSE)` removes abstracts, keywords, notes, and copyright fields. It removes URL/access-date fields when a DOI is present, and issue numbers when a nonempty volume and issue number are both available. Other fields, citation keys, entry order, capitalization, and nested braces are preserved. See [the single-file example](clean_bib_file.md) for the full behavior and supported layout.
+
+The parser processes each new line once instead of repeatedly rescanning an accumulated field. Unpaired quotes inside `{...}` are allowed. Incomplete input raises an error before writing; keep a backup because a successful call overwrites its input.
+
+Run the cleaning regression tests from the repository root (base R only; unrelated utility packages are not loaded):
+
+```sh
+Rscript --vanilla references/tests/test_clean_bib.R
+```
