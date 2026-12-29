@@ -210,6 +210,10 @@ São essas chaves exportadas que serão aplicadas ao artigo. O resultado real fi
 `resultado.json`. Esta integração foi validada por simulação de API; sua execução real
 depende do Zotero e do tradutor instalados e deve ser conferida nesse arquivo.
 
+Se o arquivo personalizado estiver correto, mas a importação direta ainda apresentar o
+comportamento anterior — por exemplo, `Cited by` aparecendo como nota filha em vez de
+`rights` — siga o [procedimento de recarga e conferência dos translators](ZOTERO_TRANSLATORS.md).
+
 O pacote não importa PDFs/anexos novos automaticamente. Anexos dos itens reutilizados
 permanecem no Zotero. Se você alterar a curadoria depois de gerar o pacote, ele é bloqueado
 e precisa ser gerado novamente.

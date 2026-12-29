@@ -24,6 +24,11 @@ Testes do fluxo Python:
 .\references\.venv\Scripts\python.exe -m unittest discover -s references/tests -p test_curadoria.py -v
 ```
 
+Para a personalização do Zotero que guarda `Cited by` em `rights`, veja também
+[como recarregar os translators e conferir a versão ativa](ZOTERO_TRANSLATORS.md).
+O guia registra o comando `Zotero.Translators.reinit()` e distingue importação BibTeX,
+captura pelo site e importação RIS.
+
 ## Utilidades e exemplos anteriores em R
 
 Os scripts R abaixo foram preservados para compatibilidade e consulta. O fluxo de curadoria
