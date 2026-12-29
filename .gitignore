@@ -36,3 +36,10 @@ vignettes/*.pdf
 *.utf8.md
 *.knit.md
 .positai
+
+# Python reference-curation tools and operational state
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.curadoria/
