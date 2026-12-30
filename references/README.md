@@ -1,40 +1,5 @@
 # References Utilities and Examples
 
-## Fluxo atual de curadoria — Python
-
-O fluxo numerado de curadoria agora tem uma entrada única em Python, sem dependência de R:
-
-```powershell
-# A partir da raiz do mylibrary; ambiente local já preparado nesta máquina.
-.\references\.venv\Scripts\curadoria.exe --help
-```
-
-O [roteiro completo das dez etapas](FLUXO_CURADORIA.md) cobre conciliação com a base curada,
-consultas Scopus feitas pelo usuário, revisão manual, entrada final no Zotero, atualização segura
-das citações e promoção seletiva para os sete BIBs globais. O Zotero é utilizado depois da
-conciliação; nenhuma mesclagem intermediária é necessária. As etapas que alteram TEX/BIBs
-produzem uma prévia e exigem `--apply` para aplicar aquele plano.
-
-O estado operacional fica em `.curadoria/` dentro de cada projeto. Isso não cria um catálogo
-bibliográfico central: os sete BIBs temáticos continuam separados.
-
-Testes do fluxo Python:
-
-```powershell
-.\references\.venv\Scripts\python.exe -m unittest discover -s references/tests -p test_curadoria.py -v
-```
-
-Para a personalização do Zotero que guarda `Cited by` em `rights`, veja também
-[como recarregar os translators e conferir a versão ativa](ZOTERO_TRANSLATORS.md).
-O guia registra o comando `Zotero.Translators.reinit()` e distingue importação BibTeX,
-captura pelo site e importação RIS.
-
-## Utilidades e exemplos anteriores em R
-
-Os scripts R abaixo foram preservados para compatibilidade e consulta. O fluxo de curadoria
-passou para Python; a exportação de Google Scholar continua disponível apenas no utilitário R
-anterior, pois não faz parte desse fluxo. As equivalências dos demais comandos estão no roteiro.
-
 This folder centralizes utilities, citation styles, and rendered examples to manage BibTeX/LaTeX references.
 
 ## Structure
